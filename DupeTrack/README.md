@@ -39,8 +39,9 @@ duplicate stays as it is.
 
 - Works on normal tracks: MIDI, plugin, drum, keygroup and audio tracks whose clips have events. Master tracks
   (submix, send, output) are not watched.
-- The script binds to MPC's built-in **Pitch to MIDI** virtual MIDI input, so no controller hardware or addin is
-  needed. It adds no MIDI mappings and consumes no MIDI.
+- The script's `.ini` lists MPC's built-in **Pitch to MIDI** virtual MIDI input first (it is present even when the
+  Pitch to MIDI feature itself is off, so no preference has to be enabled), then the MPC hardware MIDI port names of
+  the Gen1 models as fallbacks. It adds no MIDI mappings and consumes no MIDI, so nothing is blocked.
 - A temporary track file is written to the first writable of `/storage`, `/nvme`, `/sdcard`, `/data`
   (`dupetrack_tmp.xtk`); it is reused on every copy.
 - The copy replaces the duplicate's content in place; MPC's undo may not reverse all of it, so delete the duplicate
@@ -51,9 +52,10 @@ duplicate stays as it is.
 
 | File | |
 |---|---|
-| `dupetrack.ini` | Device registration; names `dupetrack.lua` and the `Pitch to MIDI` input port |
+| `dupetrack.ini` | Device registration; names `dupetrack.lua` and the input port names (Pitch to MIDI, hardware MIDI ports as fallbacks) |
 | `dupetrack.lua` | The script |
 
 ## Version
 
+- **1.0.1** (2026-12-27): `.ini` input line adds MPC hardware MIDI port names as fallbacks (no change to the Lua).
 - **1.0.0** (2026-12-27): first release.
