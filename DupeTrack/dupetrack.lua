@@ -19,7 +19,11 @@
 --      program, all arrangement clips (every sequence) and shared clips,
 --      with every event at its original time. It then restores the
 --      duplicate's track name and row-0 clip name;
---   4. verifies every clip row's event count matches the source.
+--   4. verifies every clip row's event count matches the source;
+--   5. mutes the duplicate's events (Track Mute screen, EVENT mode) so the
+--      source and the copy do not sound twice in a live ambient. This uses
+--      MPC's own "Mute Events" toggle (the MIDI icon on the track's pad), not
+--      the audio Mute property.
 --
 -- Requirements: MPC OS 3.11 or later. On standalone, turn on
 -- Preferences > Enhancements > UNVERIFIED CONTROLLER SCRIPTS.
@@ -94,6 +98,48 @@ local function clipEventCount(col, row)
     local ok, n = pcall(function() return mpc.clipMatrix.selectedClip.events.GetSize() end)
     if ok and type(n) == "number" then return n end
     return -2
+end
+
+-- Mute the duplicate's MIDI events via MPC's Track Mute screen in EVENT mode.
+-- The 3.11 Track Mute page puts normal tracks 0..15 on the 16 pads T01..T16
+-- (4x4 grid on the right; 1280x800 screen) and the EVENT/AUDIO tabs at the
+-- top. The pads are tapped through the control-surface simulation; the EVENT
+-- tab through the touch-UI pointer. This is the only route: the scripting API
+-- exposes neither the per-clip event-mute flag nor a setter for the mute type.
+local TRACK_MUTE_EVENT_X, TRACK_MUTE_EVENT_Y = 633, 53
+local function syncThreads()
+    pcall(function() mpc.engine.SyncThreads() end)
+end
+local function tuiClick(x, y)
+    pcall(function()
+        mpc.tui.MouseDown(x, y)
+        mpc.tui.MouseUp(x, y)
+    end)
+end
+local function muteEventsOnDuplicate(idx)
+    if idx < 0 or idx > 15 then
+        log(string.format("event mute skipped: track index %d is beyond pad T16", idx))
+        return false
+    end
+    local prevMode = nil
+    pcall(function() prevMode = mpc.engineMode.CurrentMode.value end)
+    local ok, err = pcall(function()
+        mpc.engineMode.RequestModeChange("Track Mute")
+        syncThreads()
+        local mode = ""
+        pcall(function() mode = mpc.engineMode.CurrentMode.value end)
+        if mode ~= "Track Mute" then error("could not open Track Mute mode (current: " .. tostring(mode) .. ")") end
+        tuiClick(TRACK_MUTE_EVENT_X, TRACK_MUTE_EVENT_Y)   -- select the EVENT (MIDI) mute type
+        syncThreads()
+        mpc.controlSurface.pads.Tap(idx + 1)              -- pad T01..T16 = track 0..15
+        syncThreads()
+    end)
+    if prevMode and prevMode ~= "" and prevMode ~= "Track Mute" then
+        pcall(function() mpc.engineMode.RequestModeChange(prevMode) end)
+        syncThreads()
+    end
+    if not ok then log("event mute failed: " .. tostring(err)) end
+    return ok
 end
 
 ---------------------------------------------------------------------------
@@ -229,11 +275,14 @@ local function applyDuplicateFix(src, dst)
             (n == srcEvents[r]) and "OK" or "MISMATCH"))
     end
     if hasClip(dst, 0) then pcall(function() mpc.clipMatrix.SelectClip(dst, 0) end) end
-    log(string.format("done: %s, %d event(s) on %q (%q)", allOk and "OK" or "INCOMPLETE", copied, tostring(trackName(dst)), tostring(trackType(dst))))
+    -- LoadTrack replaced the duplicate with the source's state; mute its events now.
+    local muted = muteEventsOnDuplicate(dst)
+    log(string.format("done: %s, %d event(s) on %q (%q), duplicate event-muted=%s", allOk and "OK" or "INCOMPLETE",
+        copied, tostring(trackName(dst)), tostring(trackType(dst)), tostring(muted)))
 
     if allOk then
         pcall(function()
-            mpc.ui.ShowTUIFeedback("DupeTrack: " .. dstName .. " copied with MIDI (" .. tostring(copied) .. " events)")
+            mpc.ui.ShowTUIFeedback("DupeTrack: " .. dstName .. " copied with MIDI (" .. tostring(copied) .. " events), events muted")
         end)
     else
         pcall(function() mpc.ui.ShowTUIFeedback("DupeTrack: " .. dstName .. " MIDI copy incomplete") end)
@@ -278,7 +327,15 @@ function dupetrack.HandleTimer()
             lastNames = newNames
             return
         end
-        for _, dst in ipairs(addedByNames(pc.oldNames, newNames)) do
+        local added = addedByNames(pc.oldNames, newNames)
+        if #added ~= 1 then
+            -- Project load adds many tracks at once; only one new track is a duplicate command.
+            log(string.format("%d tracks added at once (project load?); ignored", #added))
+            lastNames = newNames
+            lastCount = normalCount()
+            return
+        end
+        for _, dst in ipairs(added) do
             local src = findDuplicateSource(dst, pc.oldCurrentIdx)
             if src == nil then
                 log(string.format("new track %d (%s) is not a duplicate; ignored", dst, trackInfo(dst)))

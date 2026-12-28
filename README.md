@@ -5,7 +5,7 @@ Each script is released on its own: see [Releases](https://github.com/leirrhea/m
 
 | Script | What it does | Folder |
 |---|---|---|
-| **DupeTrack** | MPC's own Duplicate Track now also copies the track's MIDI (notes, automation, clip data). | `DupeTrack/` |
+| **DupeTrack** | MPC's own Duplicate Track now also copies the track's MIDI (notes, automation, clip data) and event-mutes the duplicate so it does not sound twice. | `DupeTrack/` |
 
 ## Install
 
