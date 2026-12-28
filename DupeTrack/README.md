@@ -5,6 +5,15 @@
 Select a track and duplicate it the usual way. DupeTrack notices the new duplicate and copies the source track's full
 clip content into it, so you keep working with the same MIDI you duplicated.
 
+## Stock "Duplicate Track With Events"
+
+MPC OS 3.11 also has a stock **Duplicate Track With Events** command (Track Edit menu, the pencil next to the track).
+DupeTrack makes the plain **Duplicate Track** command copy the events too. In a device test the stock With Events
+command copied the same clip events with the same timing, both in one sequence and across all three sequences of a
+multi-sequence project; if you only use that command, you do not need DupeTrack. Shared clips (`sharedClipMap`) were
+not present in the test projects and remain untested. The visible difference found: stock keeps the source clip name
+on the duplicate, while DupeTrack restores the duplicate's own clip name.
+
 ## What it copies
 
 DupeTrack saves the source track with `mpc.project.SaveTrack` and loads that track file onto the duplicate with
