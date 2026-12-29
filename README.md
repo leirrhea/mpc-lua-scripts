@@ -5,12 +5,14 @@ Each script is released on its own: see [Releases](https://github.com/leirrhea/m
 
 [![Latest release](https://img.shields.io/github/v/release/leirrhea/mpc-lua-scripts?label=release&color=FF7A1A&style=for-the-badge&sort=semver)](https://github.com/leirrhea/mpc-lua-scripts/releases/latest)
 [![Platforms](https://img.shields.io/badge/MPC%20OS%203.11%2B%20%C2%B7%20MPC%20One%2B%20%C2%B7%20Force-2C2C32?style=for-the-badge)](#requirements)
+[![CI](https://img.shields.io/github/actions/workflow/status/leirrhea/mpc-lua-scripts/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/leirrhea/mpc-lua-scripts/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2C2C32?style=for-the-badge)](LICENSE)
 
 [**⬇&nbsp;Download DupeTrack**](https://github.com/leirrhea/mpc-lua-scripts/releases/latest) &nbsp;·&nbsp;
 [**📖&nbsp;DupeTrack guide**](DupeTrack/README.md) &nbsp;·&nbsp;
 [**🖼&nbsp;Screenshots**](#screenshots) &nbsp;·&nbsp;
-[**⚙&nbsp;Install**](#install)
+[**⚙&nbsp;Install**](#install) &nbsp;·&nbsp;
+[**☕&nbsp;Support**](https://buymeacoffee.com/leirrhea)
 
 | | Script | What it does | Folder |
 |---|---|---|---|

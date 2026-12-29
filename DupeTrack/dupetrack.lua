@@ -279,7 +279,7 @@ end
 local function beginMuteEvents(idx)
     local bank = math.floor(idx / 16)
     local pad = (idx % 16) + 1
-    if idx < 0 or bank > #TRACK_MUTE_BANKS then
+    if idx < 0 or bank >= #TRACK_MUTE_BANKS then
         log(string.format("event mute skipped: track index %d is beyond track group H (T128)", idx))
         return false
     end

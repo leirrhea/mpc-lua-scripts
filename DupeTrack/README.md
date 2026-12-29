@@ -4,13 +4,15 @@
 
 [![Latest release](https://img.shields.io/github/v/release/leirrhea/mpc-lua-scripts?label=DupeTrack&color=FF7A1A&style=for-the-badge&sort=semver)](https://github.com/leirrhea/mpc-lua-scripts/releases/latest)
 [![Platforms](https://img.shields.io/badge/MPC%20OS%203.11%2B%20%C2%B7%20MPC%20One%2B%20%C2%B7%20Force-2C2C32?style=for-the-badge)](https://github.com/leirrhea/mpc-lua-scripts/blob/main/README.md#requirements)
+[![CI](https://img.shields.io/github/actions/workflow/status/leirrhea/mpc-lua-scripts/ci.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/leirrhea/mpc-lua-scripts/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2C2C32?style=for-the-badge)](https://github.com/leirrhea/mpc-lua-scripts/blob/main/LICENSE)
 
 [**⬇&nbsp;Download**](https://github.com/leirrhea/mpc-lua-scripts/releases/latest) &nbsp;·&nbsp;
 [**📖&nbsp;What it copies**](#what-it-copies) &nbsp;·&nbsp;
 [**⚙&nbsp;Install / use**](#use) &nbsp;·&nbsp;
 [**📝&nbsp;Notes & limits**](#notes) &nbsp;·&nbsp;
-[**🖼&nbsp;More screenshots**](https://github.com/leirrhea/mpc-lua-scripts#screenshots)
+[**🖼&nbsp;More screenshots**](https://github.com/leirrhea/mpc-lua-scripts#screenshots) &nbsp;·&nbsp;
+[**☕&nbsp;Support**](https://buymeacoffee.com/leirrhea)
 
 Select a track and duplicate it the usual way. DupeTrack notices the new duplicate and copies the source track's full
 clip content into it, so you keep working with the same MIDI you duplicated. The duplicate's events are then muted
