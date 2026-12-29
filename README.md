@@ -3,6 +3,15 @@
 Lua controller scripts for **Akai MPC OS 3.11 or later** (standalone MPCs and Force), by Leirrhea.
 Each script is released on its own: see [Releases](https://github.com/leirrhea/mpc-lua-scripts/releases).
 
+[![Latest release](https://img.shields.io/github/v/release/leirrhea/mpc-lua-scripts?label=release&color=FF7A1A&style=for-the-badge&sort=semver)](https://github.com/leirrhea/mpc-lua-scripts/releases/latest)
+[![Platforms](https://img.shields.io/badge/MPC%20OS%203.11%2B%20%C2%B7%20MPC%20One%2B%20%C2%B7%20Force-2C2C32?style=for-the-badge)](#requirements)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2C2C32?style=for-the-badge)](LICENSE)
+
+[**⬇&nbsp;Download DupeTrack**](https://github.com/leirrhea/mpc-lua-scripts/releases/latest) &nbsp;·&nbsp;
+[**📖&nbsp;DupeTrack guide**](DupeTrack/README.md) &nbsp;·&nbsp;
+[**🖼&nbsp;Screenshots**](#screenshots) &nbsp;·&nbsp;
+[**⚙&nbsp;Install**](#install)
+
 | | Script | What it does | Folder |
 |---|---|---|---|
 | ![DupeTrack icon](docs/dupetrack-icon.png) | **DupeTrack** | MPC's own Duplicate Track now also copies the track's MIDI (notes, automation, clip data) and event-mutes the duplicate so it does not sound twice. Works across Track Mute groups A-H (T01-T128). | `DupeTrack/` |
