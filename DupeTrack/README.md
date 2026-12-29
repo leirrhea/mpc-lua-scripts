@@ -7,6 +7,12 @@ clip content into it, so you keep working with the same MIDI you duplicated. The
 (Track Mute screen, EVENT mode: the orange MIDI icon), so the source and the copy do not sound twice in a live ambient.
 Unmute it when you are ready to edit or use it.
 
+![DupeTrack event-mutes the duplicate tracks in the Track Mute EVENT page](https://raw.githubusercontent.com/leirrhea/mpc-lua-scripts/main/docs/screenshots/dupetrack-track-mute.png)
+
+Classic and expanded track groups (A-H, T01-T128) are covered. The screenshot shows MPC One+ / MPC OS 3.11.0.12:
+source T01 stays active; duplicated tracks carry the orange **M** MIDI event-mute icon (for example T02-T04 and
+T06-T07), while unmuted tracks stay available for editing or playback.
+
 ## Stock "Duplicate Track With Events"
 
 MPC OS 3.11 also has a stock **Duplicate Track With Events** command (Track Edit menu, the pencil next to the track).
