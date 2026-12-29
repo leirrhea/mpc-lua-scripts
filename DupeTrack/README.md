@@ -28,9 +28,12 @@ DupeTrack saves the source track with `mpc.project.SaveTrack` and loads that tra
 - **All clip rows**: `arrangementClipMap` (every sequence, not only the current one) and `sharedClipMap`
 - **The track itself**: program/instrument state, inserts/FX, volume, pan, sends, mute, velocity scale, transposition,
   colour, MIDI routing, bank/program number, record arm, MIDI event filter
-- **Event mute on the duplicate**: after the copy, the duplicate's track pad is toggled in the Track Mute screen's
-  EVENT page (the orange MIDI icon), leaving audio mute alone. This uses MPC's own Mute Events state, so the copied
-  MIDI is silent until you unmute it.
+- **Event mute on the duplicate**: after the copy, DupeTrack opens the Track Mute screen's EVENT page (the orange
+  MIDI icon), leaving audio mute alone. The Track Mute page has 16-track groups A-H (A = T01-T16, B = T17-T32, ...,
+  H = T113-T128); DupeTrack selects the duplicate's group and reads its pad LED state (unmuted = green or another
+  track colour, already event-muted = orange/off). It taps pad 1-16 only when the duplicate is unmuted, so the copy
+  is event-muted whether the source was muted or unmuted (works for plugin and MIDI tracks). This uses MPC's own
+  Mute Events state, so the copied MIDI is silent until you unmute it.
 
 Event times are preserved exactly, so MIDI that does not start at the beginning of a clip still lands where it was.
 
@@ -46,8 +49,9 @@ steps), row properties (row name, colour, tempo trigger), global settings.
 4. Select a track and use MPC's **Duplicate Track** as usual.
 
 When the source track has clip events, MPC pauses for a few seconds while the MIDI is copied, then shows
-**DupeTrack: <name> copied with MIDI (N events), events muted**. If the source has no clip events, nothing is done and
-the stock duplicate stays as it is (there is no MIDI to mute).
+**DupeTrack: <name> copied with MIDI (N events), muting events...** and mutes the duplicate's events about half a
+second later (the Track Mute screen steps advance in the script timer). If the source has no clip events, nothing is
+done and the stock duplicate stays as it is (there is no MIDI to mute).
 
 ## Notes
 
@@ -60,9 +64,20 @@ the stock duplicate stays as it is (there is no MIDI to mute).
   (`dupetrack_tmp.xtk`); it is reused on every copy.
 - The copy replaces the duplicate's content in place; MPC's undo may not reverse all of it, so delete the duplicate
   if you do not want it.
-- Event mute uses the Track Mute screen's EVENT tab and the track's pad T01..T16 (normal tracks 0-15). Tracks beyond
-  the 16th are skipped with a log line instead of tapping the wrong pad; the screen layout is the 1280x800 MPC OS 3.11
-  one. Tested on MPC One+ with MPC OS 3.11.0.12 (standalone); other models/screen layouts not tested.
+- Event mute uses the Track Mute screen's EVENT tab, selects the 16-track group A-H for the duplicate's track
+  index (A = T01-T16, B = T17-T32, ..., H = T113-T128) and taps pad 1-16 in that group only when the duplicate is
+  event-unmuted. Tracks beyond T128 are skipped with a log line.
+- The EVENT pad LED exposes the state through `mpc.controlSurface.pads.LightRGBColor(pad)` (or `pads[pad-1].Colour`):
+  unmuted is steady green `{406600}`, but with some track colours the live LED is another colour (observed
+  `{2C0066}` / `{000D66}`); event-muted pulses orange `{ff7700}` / off `{000000}`. A coloured (non-black,
+  non-orange) pad is treated as event-unmuted, and the Track Mute screen needs a moment to settle after switching
+  mode, EVENT tab and track group, so the steps run from the script timer with short delays. If the LED cannot be
+  read, DupeTrack falls back to tapping the pad once (the old toggle behavior).
+- Tested on MPC One+ with MPC OS 3.11.0.12: groups A and B, including tracks beyond T16 (T17, T18; group B pad
+  1/2), plugin and MIDI tracks. Repeating duplicates across T16/T17 kept the copies event-muted; duplicating an
+  already event-muted source stayed event-muted (T07/T17 and the MIDI/plugin chain across T17/T18). Earlier tests
+  also covered T17-T19 and the group C switch on the 1280x800 screen. Other models/screen layouts and groups D-H
+  are untested (same layout, not exercised).
 - Tested on MPC One+ with MPC OS 3.11.0.12 (standalone).
 
 ## Files
@@ -74,6 +89,11 @@ the stock duplicate stays as it is (there is no MIDI to mute).
 
 ## Version
 
+- **1.0.3** (2026-12-29): event mute selects the Track Mute group A-H for tracks beyond T16 (T01-T16 = A,
+  T17-T32 = B, ...), reads the duplicate pad LED state in a timer-stepped sequence to avoid unmuting an already
+  event-muted copy, and keeps plugin and MIDI duplicates event-muted regardless of the source's event-mute state.
+  Tested T17-T19, group B pad 1/2 and group C switch; timer-stepped LED check verified with plugin and MIDI tracks
+  across T16/T17.
 - **1.0.2** (2026-12-28): duplicate's MIDI events are muted automatically via Track Mute -> EVENT (orange MIDI icon),
   instead of muting the duplicate's audio; batch track additions on project load are ignored.
 - **1.0.1** (2026-12-27): `.ini` input line adds MPC hardware MIDI port names as fallbacks (no change to the Lua).

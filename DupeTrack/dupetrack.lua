@@ -20,10 +20,15 @@
 --      with every event at its original time. It then restores the
 --      duplicate's track name and row-0 clip name;
 --   4. verifies every clip row's event count matches the source;
---   5. mutes the duplicate's events (Track Mute screen, EVENT mode) so the
---      source and the copy do not sound twice in a live ambient. This uses
---      MPC's own "Mute Events" toggle (the MIDI icon on the track's pad), not
---      the audio Mute property.
+--   5. mutes the duplicate's events (Track Mute screen, EVENT mode; the
+--      screen's A-H groups cover T01..T128) so the source and the copy do
+--      not sound twice in a live ambient. It reads the duplicate's Track Mute
+--      pad LED state (unmuted = green or another track colour, already
+--      event-muted = orange/off) in a timer-stepped sequence and toggles the
+--      pad only when unmuted, so plugin copies stay muted even when the source
+--      was already event-muted (MIDI copies start unmuted). This uses MPC's
+--      own "Mute Events" state (the MIDI icon on the track's pad), not the
+--      audio Mute property.
 --
 -- Requirements: MPC OS 3.11 or later. On standalone, turn on
 -- Preferences > Enhancements > UNVERIFIED CONTROLLER SCRIPTS.
@@ -36,6 +41,8 @@
 
 local DEVICE = "dupetrack"
 local SETTLE_MS = 200
+local busy = false
+local muteJob = nil
 -- SaveTrack needs a writable drive; the first path that accepts the save wins.
 local TMP_CANDIDATES = {
     "/storage/dupetrack_tmp.xtk",
@@ -101,12 +108,27 @@ local function clipEventCount(col, row)
 end
 
 -- Mute the duplicate's MIDI events via MPC's Track Mute screen in EVENT mode.
--- The 3.11 Track Mute page puts normal tracks 0..15 on the 16 pads T01..T16
--- (4x4 grid on the right; 1280x800 screen) and the EVENT/AUDIO tabs at the
--- top. The pads are tapped through the control-surface simulation; the EVENT
--- tab through the touch-UI pointer. This is the only route: the scripting API
--- exposes neither the per-clip event-mute flag nor a setter for the mute type.
+-- The 3.11 Track Mute page puts normal tracks on eight 16-track groups A..H:
+-- the left bank buttons switch groups (A = T01..T16, B = T17..T32, ...,
+-- H = T113..T128) and the 16 pads T01..T16 in the current group map to
+-- hardware pads 1..16 (4x4 grid on the right; 1280x800 screen). Tracks 0..15,
+-- 16..31, ... are one group each, so bank = floor(idx / 16) and the pad is
+-- (idx % 16) + 1. The pads are tapped through the control-surface simulation;
+-- the EVENT tab and the bank buttons through the touch-UI pointer. This is
+-- the only route: the scripting API exposes neither the per-clip event-mute
+-- flag nor a setter for the mute type.
 local TRACK_MUTE_EVENT_X, TRACK_MUTE_EVENT_Y = 633, 53
+-- Left-side group buttons A..H on the Track Mute page (button centres).
+local TRACK_MUTE_BANKS = {
+    {140, 204},  -- A: T01..T16
+    {279, 204},  -- B: T17..T32
+    {140, 354},  -- C: T33..T48
+    {279, 354},  -- D: T49..T64
+    {140, 504},  -- E: T65..T80
+    {279, 504},  -- F: T81..T96
+    {140, 656},  -- G: T97..T112
+    {279, 656},  -- H: T113..T128
+}
 local function syncThreads()
     pcall(function() mpc.engine.SyncThreads() end)
 end
@@ -116,30 +138,167 @@ local function tuiClick(x, y)
         mpc.tui.MouseUp(x, y)
     end)
 end
-local function muteEventsOnDuplicate(idx)
-    if idx < 0 or idx > 15 then
-        log(string.format("event mute skipped: track index %d is beyond pad T16", idx))
+-- On the Track Mute screen in EVENT mode the pad LED shows the event-mute
+-- state: unmuted is steady green (#406600); event-muted pulses orange
+-- (#ff7700) / off (#000000). Return "unmuted", "muted", "off" or
+-- "other:<hex>". After a mode/tab/group change the page needs a few frames
+-- before the LEDs show the new state, so the state is read in a timer-driven
+-- sequence with a settle delay per step (never a busy wait).
+local function padLedState(pad)
+    local rgb = nil
+    local rgbOk, str = pcall(function() return mpc.controlSurface.pads.LightRGBColor(pad) end)
+    if rgbOk and type(str) == "string" and str ~= "" then rgb = str:upper() end
+
+    local colour = nil
+    local colOk, col = pcall(function() return mpc.controlSurface.pads[pad - 1].Colour.value end)
+    if colOk and type(col) == "number" then
+        local low = col % 0x1000000
+        if low < 0 then low = low + 0x1000000 end
+        colour = low
+    end
+
+    local function has(h, needle)
+        return h ~= nil and h:find(needle, 1, true) ~= nil
+    end
+    if has(rgb, "406600") or colour == 0x406600 then return "unmuted" end
+    if has(rgb, "FF7700") or colour == 0xFF7700 then return "muted" end
+
+    local shown = rgb or (colour ~= nil and string.format("%06X", colour) or nil)
+    if shown == nil then return "off" end
+    local digits = shown:gsub("[^0-9A-F]", "")
+    if #digits >= 6 and digits:sub(-6) == "000000" then return "off" end
+    return "other:" .. shown
+end
+
+local MUTE_TICK = 100
+local MUTE_OPEN_MS = 120
+local MUTE_TAB_MS = 180
+local MUTE_BANK_MS = 80
+local MUTE_OTHER_TICKS = 2    -- unmuted pads can show a non-green track colour (e.g. blue)
+local MUTE_SAMPLE_TICKS = 8   -- fallback window when the LED is only off
+
+local function restoreModeForMute(j)
+    if j and j.prevMode and j.prevMode ~= "" and j.prevMode ~= "Track Mute" then
+        pcall(function() mpc.engineMode.RequestModeChange(j.prevMode) end)
+        syncThreads()
+    end
+end
+
+local function tapMutePad(j, why)
+    log(string.format("event mute state %s for track index %d; toggling pad %d", why, j.idx, j.pad))
+    mpc.controlSurface.pads.Tap(j.pad)                -- pad 1..16 in this group
+    syncThreads()
+    j.phase = "aftertap"
+    return 100
+end
+
+local function advanceMuteJob()
+    local j = muteJob
+    if j == nil then return nil end
+
+    if j.phase == "open" then
+        local mode = ""
+        pcall(function() mode = mpc.engineMode.CurrentMode.value end)
+        if mode ~= "Track Mute" then
+            log("event mute failed: could not open Track Mute mode (current: " .. tostring(mode) .. ")")
+            restoreModeForMute(j)
+            muteJob = nil
+            busy = false
+            return nil
+        end
+        tuiClick(TRACK_MUTE_EVENT_X, TRACK_MUTE_EVENT_Y)   -- select the EVENT (MIDI) mute type
+        j.phase = "tab"
+        return MUTE_TAB_MS
+    end
+
+    if j.phase == "tab" then
+        local b = TRACK_MUTE_BANKS[j.bank + 1]
+        tuiClick(b[1], b[2])                              -- select track group A..H
+        j.phase = "sample"
+        j.samples = 0
+        j.lastState = "off"
+        return MUTE_BANK_MS
+    end
+
+    if j.phase == "sample" then
+        local st = padLedState(j.pad)                     -- muted copies inherit source state
+        if st == "unmuted" then
+            return tapMutePad(j, st)
+        end
+        if st == "muted" then
+            log(string.format("track index %d (pad %d, group %s) is already event-muted; leaving it on",
+                j.idx, j.pad, string.char(65 + j.bank)))
+            restoreModeForMute(j)
+            muteJob = nil
+            busy = false
+            return nil
+        end
+        if st ~= "off" then
+            j.lastState = st
+            if st:sub(1, 6) == "other:" then
+                j.otherSamples = (j.otherSamples or 0) + 1
+                if j.otherSamples >= MUTE_OTHER_TICKS then
+                    return tapMutePad(j, "unmuted " .. st)
+                end
+            end
+        end
+        j.samples = j.samples + 1
+        if j.samples >= MUTE_SAMPLE_TICKS then
+            local last = j.lastState
+            if last == "muted" then
+                log(string.format("track index %d (pad %d, group %s) is already event-muted; leaving it on",
+                    j.idx, j.pad, string.char(65 + j.bank)))
+                restoreModeForMute(j)
+                muteJob = nil
+                busy = false
+                return nil
+            end
+            if last == "unmuted" then return tapMutePad(j, last) end
+            -- no clear LED state: fall back to the old single toggle
+            return tapMutePad(j, last)
+        end
+        return MUTE_TICK
+    end
+
+    if j.phase == "aftertap" then
+        restoreModeForMute(j)
+        log(string.format("track index %d (pad %d, group %s) toggled; event-muted=true",
+            j.idx, j.pad, string.char(65 + j.bank)))
+        muteJob = nil
+        busy = false
+        return nil
+    end
+
+    restoreModeForMute(j)
+    muteJob = nil
+    busy = false
+    return nil
+end
+
+-- Start the Track Mute sequence; advanceMuteJob() is driven by the timer.
+local function beginMuteEvents(idx)
+    local bank = math.floor(idx / 16)
+    local pad = (idx % 16) + 1
+    if idx < 0 or bank > #TRACK_MUTE_BANKS then
+        log(string.format("event mute skipped: track index %d is beyond track group H (T128)", idx))
         return false
     end
     local prevMode = nil
     pcall(function() prevMode = mpc.engineMode.CurrentMode.value end)
+    muteJob = { idx = idx, bank = bank, pad = pad, prevMode = prevMode, phase = "open", samples = 0, lastState = "off" }
     local ok, err = pcall(function()
         mpc.engineMode.RequestModeChange("Track Mute")
         syncThreads()
-        local mode = ""
-        pcall(function() mode = mpc.engineMode.CurrentMode.value end)
-        if mode ~= "Track Mute" then error("could not open Track Mute mode (current: " .. tostring(mode) .. ")") end
-        tuiClick(TRACK_MUTE_EVENT_X, TRACK_MUTE_EVENT_Y)   -- select the EVENT (MIDI) mute type
-        syncThreads()
-        mpc.controlSurface.pads.Tap(idx + 1)              -- pad T01..T16 = track 0..15
-        syncThreads()
     end)
-    if prevMode and prevMode ~= "" and prevMode ~= "Track Mute" then
-        pcall(function() mpc.engineMode.RequestModeChange(prevMode) end)
-        syncThreads()
+    if not ok then
+        log("event mute failed to open Track Mute: " .. tostring(err))
+        restoreModeForMute(muteJob)
+        muteJob = nil
+        return false
     end
-    if not ok then log("event mute failed: " .. tostring(err)) end
-    return ok
+    log(string.format("event mute: opening Track Mute for track index %d (pad %d, group %s)",
+        idx, pad, string.char(65 + bank)))
+    return true
 end
 
 ---------------------------------------------------------------------------
@@ -276,13 +435,19 @@ local function applyDuplicateFix(src, dst)
     end
     if hasClip(dst, 0) then pcall(function() mpc.clipMatrix.SelectClip(dst, 0) end) end
     -- LoadTrack replaced the duplicate with the source's state; mute its events now.
-    local muted = muteEventsOnDuplicate(dst)
-    log(string.format("done: %s, %d event(s) on %q (%q), duplicate event-muted=%s", allOk and "OK" or "INCOMPLETE",
-        copied, tostring(trackName(dst)), tostring(trackType(dst)), tostring(muted)))
+    local muteStarted = beginMuteEvents(dst)
+    log(string.format("done: %s, %d event(s) on %q (%q), event mute %s", allOk and "OK" or "INCOMPLETE",
+        copied, tostring(trackName(dst)), tostring(trackType(dst)), tostring(muteStarted)))
 
     if allOk then
         pcall(function()
-            mpc.ui.ShowTUIFeedback("DupeTrack: " .. dstName .. " copied with MIDI (" .. tostring(copied) .. " events), events muted")
+            local msg = "DupeTrack: " .. dstName .. " copied with MIDI (" .. tostring(copied) .. " events)"
+            if muteStarted then
+                msg = msg .. ", muting events..."
+            else
+                msg = msg .. ", event mute could not start"
+            end
+            mpc.ui.ShowTUIFeedback(msg)
         end)
     else
         pcall(function() mpc.ui.ShowTUIFeedback("DupeTrack: " .. dstName .. " MIDI copy incomplete") end)
@@ -294,7 +459,7 @@ end
 -- listeners and deferred check
 ---------------------------------------------------------------------------
 local lastCount, lastNames, lastCurrentIdx = nil, nil, nil
-local pendingCheck, timerBusy, busy = nil, false, false
+local pendingCheck, timerBusy = nil, false
 
 local function onTracksCount(count)
     if busy then return end
@@ -316,6 +481,16 @@ end
 
 function dupetrack.HandleTimer()
     dupetrack.timer.Stop()
+    if muteJob ~= nil then
+        local delay = advanceMuteJob()
+        if muteJob ~= nil and type(delay) == "number" then
+            timerBusy = true
+            dupetrack.timer.Start(delay)
+        else
+            timerBusy = false
+        end
+        return
+    end
     timerBusy = false
     local pc = pendingCheck
     pendingCheck = nil
@@ -342,7 +517,12 @@ function dupetrack.HandleTimer()
             else
                 busy = true
                 local okFix, errFix = pcall(applyDuplicateFix, src, dst)
-                busy = false
+                if muteJob ~= nil then
+                    timerBusy = true
+                    dupetrack.timer.Start(MUTE_OPEN_MS)
+                else
+                    busy = false
+                end
                 if not okFix then log("copy error: " .. tostring(errFix)) end
             end
         end
@@ -382,6 +562,8 @@ function dupetrack.OnUnload()
     unregisterListeners()
     dupetrack.timer.Stop()
     timerBusy = false
+    busy = false
+    muteJob = nil
 end
 
 function dupetrack.HandleMIDINoteOn(channel, note, velocity) end
