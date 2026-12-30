@@ -17,6 +17,7 @@ Each script is released on its own: see [Releases](https://github.com/leirrhea/m
 | | Script | What it does | Folder |
 |---|---|---|---|
 | ![DupeTrack icon](docs/dupetrack-icon.png) | **DupeTrack** | MPC's own Duplicate Track now also copies the track's MIDI (notes, automation, clip data) and event-mutes the duplicate so it does not sound twice. Works across Track Mute groups A-H (T01-T128). | `DupeTrack/` |
+| ![Launchpad MK2 icon](docs/launchpad-mk2-icon.png) | **Launchpad MK2** | Novation Launchpad MK2 controller for the 8×8 Clip Matrix: launch clips with state LEDs, play/stop sequence rows from the right column, move/bank the MPC screen window with the arrows, and hold Mixer as Shift for clip select, track select, banking, Stop All, Play/Stop and Undo. | `LaunchpadMk2/` |
 
 ## Screenshots
 
@@ -29,6 +30,13 @@ editing or playback.
 **Main view**: a duplicated plugin track (`Plugin 001-8`), ready to unmute or edit in Track Mute.
 
 ![A duplicated plugin track selected in the main view](docs/screenshots/dupetrack-main-view.png)
+
+**Launchpad MK2** (MPC One+ / MPC OS 3.11.0.12): the 8×8 grid drives the Clip Matrix, the right column plays/stops
+sequence rows, and Mixer works as Shift. Base mapping:
+
+![Launchpad MK2 base mapping: grid pads, right column row play/stop, top row](docs/screenshots/launchpad-mk2-base.png)
+
+See [LaunchpadMk2/README.md](LaunchpadMk2/README.md) for the Shift layout and the LED colour legend.
 
 ## Install
 

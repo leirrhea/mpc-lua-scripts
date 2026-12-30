@@ -25,3 +25,6 @@ jobs:
 
       - name: DupeTrack behaviour tests
         run: lua5.4 tests/dupetrack_test.lua
+
+      - name: Launchpad MK2 behaviour tests
+        run: lua5.4 tests/launchpadmk2_test.lua
